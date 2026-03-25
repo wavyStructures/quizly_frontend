@@ -75,7 +75,7 @@ async function loginUser(event) {
     });
 
     if (!response.ok) {
-      responseData = await response.json();
+      let responseData = await response.json();
       showToastMessage(true, `Login failed: ${responseData.detail}`);
       return;
     }
@@ -125,7 +125,7 @@ async function signUpUser(event) {
   }
 }
 
-async function logOut() {
+async function logOut(notoken) {
   try {
     await fetch(`${API_BASE_URL}${LOGOUT_URL}`, {
       method: "POST",
@@ -135,12 +135,19 @@ async function logOut() {
 
       credentials: "include",
     });
-    showToastMessage(false, "Logout successfully!");
+    if (notoken) {
+      window.location.href = "/pages/login.html";
+    } else {
+      showToastMessage(false, "Logout successfully!");
+      setTimeout(() => {
+        window.location.href = "/pages/login.html";
+      }, 2000);
+    }
+  } catch (error) {
+    showToastMessage(true, ["Logout error"]);
     setTimeout(() => {
       window.location.href = "/pages/login.html";
     }, 2000);
-  } catch (error) {
-    showToastMessage(true, ["Logout error"]);
   }
 }
 
@@ -253,20 +260,47 @@ function togglePasswordVisibility(input, icon) {
   }
 }
 
-async function checkAuth() {
+async function refreshToken() {
   try {
-    const response = await fetch(`${API_BASE_URL}${GET_QUIZ_URL}`, {
+    const response = await fetch(`${API_BASE_URL}${TOKENREFRESH_URL}`, {
+      method: "POST",
       credentials: "include",
     });
 
-    if (response.status === 401) {
+    return response.ok;
+  } catch (error) {
+    return false;
+  }
+}
+
+async function apiFetch(endpoint, options = {}) {
+  const doRequest = () =>
+    fetch(`${API_BASE_URL}${endpoint}`, {
+      credentials: "include",
+      method: options.method || "GET",
+      body: options.body,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+    });
+
+  let response = await doRequest();
+
+  if (response.status === 401 || response.status === 403) {
+    const refreshed = await refreshToken();
+    if (!refreshed) {
       window.location.href = "/pages/login.html";
-      return;
+      return null;
     }
 
-    const data = await response.json();
-    return data;
-  } catch (error) {
-    window.location.href = "/pages/login.html";
+    response = await doRequest();
+
+    if (response.status === 401 || response.status === 403) {
+      window.location.href = "/pages/login.html";
+      return null;
+    }
   }
+
+  return response;
 }
